@@ -12,99 +12,77 @@ BOT_TOKEN = os.environ.get("RUBIKA_TOKEN", "").strip()
 WEBHOOK_URL = "https://voltrix88-rubikabot-1.onrender.com/webhook"
 BASE_URL = f"https://botapi.rubika.ir/v3/{BOT_TOKEN}" if BOT_TOKEN else ""
 
-KEYPADS = {
-    "main": {
-        "rows": [
-            {
-                "buttons": [
-                    {"id": "channels", "type": "Simple", "button_text": "کانال‌های رسمی"},
-                    {"id": "about", "type": "Simple", "button_text": "درباره Voltrix88"},
-                ]
-            }
-        ]
-    },
-    "channels": {
-        "rows": [
-            {
-                "buttons": [
-                    {"id": "private", "type": "Simple", "button_text": "ارتباط مستقیم"},
-                    {"id": "rubika", "type": "Simple", "button_text": "کانال روبیکا"},
-                ]
-            },
-            {
-                "buttons": [
-                    {"id": "aparat", "type": "Simple", "button_text": "کانال آپارات"},
-                    {"id": "back", "type": "Simple", "button_text": "منوی اصلی"},
-                ]
-            },
-        ]
-    },
-    "back": {
-        "rows": [
-            {
-                "buttons": [
-                    {"id": "back", "type": "Simple", "button_text": "بازگشت به منوی اصلی"}
-                ]
-            }
-        ]
-    },
+# ---------------------------------------------------------------------------
+# کیبورد ثابت پایین صفحه (همیشه ۳ دکمه - بدون inline_keypad)
+# ---------------------------------------------------------------------------
+FIXED_CHAT_KEYPAD = {
+    "rows": [
+        {
+            "buttons": [
+                {"id": "menu", "type": "Simple", "button_text": "منو"},
+                {"id": "about", "type": "Simple", "button_text": "توضیحات"},
+                {"id": "channels", "type": "Simple", "button_text": "کانال ها"},
+            ]
+        }
+    ],
+    "resize_keyboard": True,
+    "on_time_keyboard": False,
 }
 
-VIEWS = {
-    "start": (
+# ---------------------------------------------------------------------------
+# متن پیام‌ها و لینک‌های مستقیم
+# ---------------------------------------------------------------------------
+TEXT_VIEWS = {
+    "menu": (
         "ربات رسمی Voltrix88\n"
         "────────────────────\n"
-        "به درگاه رسمی Voltrix88 خوش آمدید.\n"
-        "برای دسترسی به بخش‌ها از دکمه‌های زیر استفاده کنید.",
-        "main",
+        "به درگاه رسمی Voltrix88 خوش آمدید.\n\n"
+        "• ارتباط مستقیم: https://rubika.ir/voltrix88\n"
+        "• کانال روبیکا: https://rubika.ir/voltrix88official\n"
+        "• کانال آپارات: https://aparat.com/voltrix88\n\n"
+        "دستورها: /start | /about | /channels | /ping"
     ),
     "about": (
-        "درباره Voltrix88\n"
+        "توضیحات و درباره Voltrix88\n"
         "────────────────────\n"
         "Voltrix88 تولیدکننده محتوای سرگرم‌کننده، استریمر و آپاراتر است.\n"
-        "زمان انتشار ویدیوها: جمعه‌های تابستان، ساعت ۲۲:۰۰\n"
-        "زمان پخش استریم‌ها: متغیر و اعلام‌شده در کانال‌ها\n"
+        "• زمان انتشار ویدیوها: جمعه‌های تابستان، ساعت ۲۲:۰۰\n"
+        "• زمان پخش استریم‌ها: متغیر و اعلام‌شده در کانال‌ها\n"
         "────────────────────\n"
-        "سپاس از همراهی شما.",
-        "back",
+        "سپاس از همراهی شما."
     ),
     "channels": (
         "کانال‌های رسمی Voltrix88\n"
         "────────────────────\n"
-        "ارتباط مستقیم: @voltrix88\n"
-        "کانال روبیکا: @voltrix88official\n"
-        "کانال آپارات: aparat.com/voltrix88",
-        "channels",
+        "• ارتباط مستقیم: https://rubika.ir/voltrix88\n"
+        "• کانال روبیکا: https://rubika.ir/voltrix88official\n"
+        "• کانال آپارات: https://aparat.com/voltrix88"
     ),
-    "private": (
-        "ارتباط مستقیم\n"
-        "────────────────────\n"
-        "https://rubika.ir/voltrix88",
-        "channels",
-    ),
-    "rubika": (
-        "کانال رسمی روبیکا\n"
-        "────────────────────\n"
-        "https://rubika.ir/voltrix88official",
-        "channels",
-    ),
-    "aparat": (
-        "کانال رسمی آپارات\n"
-        "────────────────────\n"
-        "https://aparat.com/voltrix88",
-        "channels",
-    ),
-    "back": (
-        "منوی اصلی\n"
-        "────────────────────\n"
-        "لطفاً بخش موردنظر خود را انتخاب کنید.",
-        "main",
-    ),
+    "ping": "وضعیت سرویس: فعال و در دسترس",
 }
 
-BUTTON_IDS = set(VIEWS.keys()) - {"start"}
-BUTTON_KEY_NAMES = ("button_id", "callback_data", "callback_id", "action_id")
+ACTION_MAP = {
+    "menu": "menu",
+    "منو": "menu",
+    "/start": "menu",
+    "start": "menu",
+    "شروع": "menu",
+    "about": "about",
+    "توضیحات": "about",
+    "ℹ️ توضیحات": "about",
+    "✦ توضیحات": "about",
+    "/about": "about",
+    "channels": "channels",
+    "کانال ها": "channels",
+    "کانال‌ها": "channels",
+    "کانال های رسمی": "channels",
+    "/channels": "channels",
+    "/ping": "ping",
+}
 
+# ---------------------------------------------------------------------------
+# کلاینت API و صف پردازش
+# ---------------------------------------------------------------------------
 SESSION = requests.Session()
 EVENT_QUEUE: queue.Queue[dict] = queue.Queue(maxsize=2000)
 RECENT_MSG_IDS: dict[str, float] = {}
@@ -133,17 +111,28 @@ def api_post(method: str, body: dict, retries: int = 1) -> dict | None:
     return None
 
 
-def send_view(chat_id: str, view_name: str):
-    text, keypad_name = VIEWS[view_name]
+def send_view(chat_id: str, view_key: str):
     payload = {
         "chat_id": chat_id,
-        "text": text,
-        "inline_keypad": KEYPADS[keypad_name],
+        "text": TEXT_VIEWS[view_key],
+        "chat_keypad": FIXED_CHAT_KEYPAD,
+        "chat_keypad_type": "New",
     }
-    api_post("sendMessage", payload, retries=1)
+    res = api_post("sendMessage", payload, retries=1)
+    if isinstance(res, dict) and res.get("status") != "OK":
+        print("[WARN] Retrying sendMessage without chat_keypad_type", flush=True)
+        api_post(
+            "sendMessage",
+            {
+                "chat_id": chat_id,
+                "text": TEXT_VIEWS[view_key],
+                "chat_keypad": FIXED_CHAT_KEYPAD,
+            },
+            retries=1,
+        )
 
 
-def is_duplicate_text(msg_id: str | None) -> bool:
+def is_duplicate_message(msg_id: str | None) -> bool:
     if not msg_id:
         return False
     now = time.time()
@@ -157,25 +146,25 @@ def is_duplicate_text(msg_id: str | None) -> bool:
     return False
 
 
-def walk_find_button_id(node) -> str | None:
+def find_button_id(node) -> str | None:
     if isinstance(node, dict):
-        for key in BUTTON_KEY_NAMES:
+        for key in ("button_id", "callback_data", "callback_id", "action_id"):
             val = node.get(key)
             if isinstance(val, (str, int)) and str(val).strip():
                 return str(val).strip()
         for aux_key in ("aux_data", "aux"):
             aux = node.get(aux_key)
             if isinstance(aux, dict):
-                found_aux = walk_find_button_id(aux)
-                if found_aux:
-                    return found_aux
+                found = find_button_id(aux)
+                if found:
+                    return found
         for val in node.values():
-            found = walk_find_button_id(val)
+            found = find_button_id(val)
             if found:
                 return found
     elif isinstance(node, list):
         for item in node:
-            found = walk_find_button_id(item)
+            found = find_button_id(item)
             if found:
                 return found
     return None
@@ -183,37 +172,12 @@ def walk_find_button_id(node) -> str | None:
 
 def extract_incoming(raw: dict) -> tuple[str | None, str | None, str | None, str]:
     update = raw.get("update") if isinstance(raw.get("update"), dict) else {}
-    inline = raw.get("inline_message") if isinstance(raw.get("inline_message"), dict) else {}
-    if not inline and isinstance(update.get("inline_message"), dict):
-        inline = update["inline_message"]
-
     msg = update.get("new_message") if isinstance(update.get("new_message"), dict) else {}
-    primary = inline or msg or update
 
-    chat_id = (
-        primary.get("chat_id")
-        or update.get("chat_id")
-        or msg.get("chat_id")
-        or raw.get("chat_id")
-    )
-    msg_id = (
-        primary.get("message_id")
-        or msg.get("message_id")
-        or update.get("message_id")
-    )
-    text = (
-        primary.get("text")
-        or msg.get("text")
-        or update.get("text")
-        or ""
-    ).strip()
-
-    button_id = (
-        walk_find_button_id(inline)
-        or walk_find_button_id(msg)
-        or walk_find_button_id(update)
-        or walk_find_button_id(raw)
-    )
+    chat_id = update.get("chat_id") or msg.get("chat_id") or raw.get("chat_id")
+    msg_id = msg.get("message_id") or update.get("message_id")
+    text = (msg.get("text") or update.get("text") or "").strip()
+    button_id = find_button_id(msg) or find_button_id(update) or find_button_id(raw)
 
     return (
         str(chat_id) if chat_id is not None else None,
@@ -225,34 +189,32 @@ def extract_incoming(raw: dict) -> tuple[str | None, str | None, str | None, str
 
 def handle_incoming(raw: dict):
     update = raw.get("update") if isinstance(raw.get("update"), dict) else {}
-    if update.get("type") == "RemovedMessage" and "inline_message" not in raw:
+    if update.get("type") == "RemovedMessage":
         return
 
     chat_id, msg_id, button_id, text = extract_incoming(raw)
     if not chat_id:
-        print("[RAW NO CHAT]", json.dumps(raw, ensure_ascii=False)[:400], flush=True)
         return
 
-    if button_id is None and is_duplicate_text(msg_id):
+    if button_id is None and is_duplicate_message(msg_id):
         return
 
-    print(f"[IN] chat={chat_id} btn={button_id!r} text={text!r}", flush=True)
+    normalized_btn = (button_id or "").strip().lower()
+    normalized_txt = " ".join(text.lower().split())
 
-    if button_id in BUTTON_IDS:
-        send_view(chat_id, button_id)
-        return
+    view_key = (
+        ACTION_MAP.get(button_id or "")
+        or ACTION_MAP.get(normalized_btn)
+        or ACTION_MAP.get(text)
+        or ACTION_MAP.get(normalized_txt)
+    )
 
-    cmd = text.lower()
-    if cmd in ("/start", "start", "شروع"):
-        send_view(chat_id, "start")
-    elif cmd == "/ping":
-        api_post("sendMessage", {"chat_id": chat_id, "text": "وضعیت سرویس: فعال و در دسترس"})
-    elif cmd == "/about":
-        send_view(chat_id, "about")
-    elif cmd == "/channels":
-        send_view(chat_id, "channels")
+    print(f"[IN] chat={chat_id} btn={button_id!r} text={text!r} -> {view_key or 'menu'}", flush=True)
+
+    if view_key in TEXT_VIEWS:
+        send_view(chat_id, view_key)
     else:
-        send_view(chat_id, "start")
+        send_view(chat_id, "menu")
 
 
 def worker_loop():
@@ -292,6 +254,9 @@ def maybe_register_webhook():
 threading.Thread(target=maybe_register_webhook, daemon=True).start()
 
 
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
 @app.route("/", methods=["GET", "HEAD"])
 def root():
     if request.method == "HEAD":

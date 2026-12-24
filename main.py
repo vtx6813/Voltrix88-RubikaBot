@@ -151,10 +151,24 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
 
 
 def send_message(chat_id: str, text: str, inline_keypad=None):
-    payload = {"chat_id": chat_id, "text": text}
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "chat_keypad_type": "Removed",
+    }
     if inline_keypad:
         payload["inline_keypad"] = inline_keypad
-    return rubika_request("sendMessage", payload, allow_retry=False)
+
+    result = rubika_request("sendMessage", payload, allow_retry=False)
+
+    # اگر سرور مقدار chat_keypad_type را رد کرد، یک بار بدون آن ارسال کن
+    if isinstance(result, dict) and result.get("status") != "OK":
+        fallback_payload = {"chat_id": chat_id, "text": text}
+        if inline_keypad:
+            fallback_payload["inline_keypad"] = inline_keypad
+        print("Retrying sendMessage without chat_keypad_type...")
+        return rubika_request("sendMessage", fallback_payload, allow_retry=False)
+    return result
 
 
 def register_webhook_if_requested():

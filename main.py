@@ -194,37 +194,81 @@ def schedule_webhook_registration():
 
 
 # ---------------------------------------------------------
-# استخراج پیام و کلیک دکمه شیشه‌ای
+# استخراج پیام و کلیک دکمه شیشه‌ای (شامل inline_message)
 # ---------------------------------------------------------
-def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None]:
-    update = data.get("update") or {}
-    chat_id = update.get("chat_id")
-    message = update.get("new_message") or {}
-    button_id = None
+BUTTON_KEYS = {"button_id", "callback_data", "callback_id", "action_id"}
 
-    for container in (message, data.get("inline_message") or {}, update):
+
+def find_button_id(obj):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in BUTTON_KEYS and isinstance(v, (str, int)) and str(v).strip():
+                return str(v).strip()
+        for v in obj.values():
+            found = find_button_id(v)
+            if found:
+                return found
+    elif isinstance(obj, list):
+        for item in obj:
+            found = find_button_id(item)
+            if found:
+                return found
+    return None
+
+
+def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None, bool]:
+    update = data.get("update") if isinstance(data.get("update"), dict) else {}
+    inline = (
+        data.get("inline_message")
+        if isinstance(data.get("inline_message"), dict)
+        else (update.get("inline_message") if isinstance(update.get("inline_message"), dict) else {})
+    )
+    message = update.get("new_message") if isinstance(update.get("new_message"), dict) else {}
+
+    is_inline_click = bool(inline)
+    source = inline or message or update
+
+    chat_id = (
+        inline.get("chat_id")
+        or update.get("chat_id")
+        or message.get("chat_id")
+    )
+    message_id = (
+        inline.get("message_id")
+        or message.get("message_id")
+        or update.get("message_id")
+    )
+
+    button_id = None
+    for container in (inline, message, update, data):
         if not isinstance(container, dict):
             continue
-        if not chat_id and container.get("chat_id"):
-            chat_id = container.get("chat_id")
-        if not button_id and container.get("button_id"):
-            button_id = container.get("button_id")
         for aux_key in ("aux_data", "aux"):
             aux = container.get(aux_key)
-            if isinstance(aux, dict) and aux.get("button_id"):
-                button_id = aux.get("button_id")
+            if isinstance(aux, dict):
+                bid = find_button_id(aux)
+                if bid:
+                    button_id = bid
+                    break
+        if button_id:
+            break
 
-    if not message and isinstance(data.get("inline_message"), dict):
-        message = data["inline_message"]
+    if not button_id:
+        button_id = find_button_id(inline) or find_button_id(data)
 
-    message_id = message.get("message_id")
-    text = (message.get("text") or update.get("text") or "").strip()
+    text = (
+        source.get("text")
+        or message.get("text")
+        or update.get("text")
+        or ""
+    ).strip()
 
     return (
         str(chat_id) if chat_id is not None else None,
         str(message_id) if message_id is not None else None,
         text,
         str(button_id).strip() if button_id else None,
+        is_inline_click,
     )
 
 
@@ -232,16 +276,22 @@ def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None]:
 # پردازش آپدیت‌ها
 # ---------------------------------------------------------
 def handle_update(data: dict):
-    chat_id, message_id, text, button_id = extract_event(data)
+    chat_id, message_id, text, button_id, is_inline_click = extract_event(data)
     if not chat_id:
+        print("No chat_id in update:", data)
         return
 
-    if not button_id and is_duplicate_message(message_id):
+    if not is_inline_click and not button_id and is_duplicate_message(message_id):
         return
 
     action = (button_id or text or "").strip()
     normalized = action.lower()
-    print("Parsed action:", repr(action), "| button_id:", repr(button_id), "| text:", repr(text))
+    print(
+        "Parsed action:", repr(action),
+        "| inline:", is_inline_click,
+        "| button_id:", repr(button_id),
+        "| text:", repr(text),
+    )
 
     if normalized in ["/start", "start", "شروع"]:
         msg = format_message(
@@ -336,8 +386,10 @@ def webhook():
         return "", 200
 
     data = request.get_json(silent=True) or {}
-    update = data.get("update") or {}
-    if update.get("type") == "RemovedMessage":
+    update = data.get("update") if isinstance(data.get("update"), dict) else {}
+    has_inline = isinstance(data.get("inline_message"), dict) or isinstance(update.get("inline_message"), dict)
+
+    if update.get("type") == "RemovedMessage" and not has_inline:
         return jsonify({"ok": True})
 
     print("Update received:", data)

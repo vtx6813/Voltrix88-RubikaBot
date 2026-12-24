@@ -17,6 +17,7 @@ API_URL = f"https://botapi.rubika.ir/v3/{TOKEN}/" if TOKEN else ""
 EXECUTOR = ThreadPoolExecutor(max_workers=4)
 RUBIKA_SEMAPHORE = threading.Semaphore(2)
 
+
 # ---------------------------------------------------------
 # چیدمان دکمه‌های شیشه‌ای (فقط inline_keypad)
 # ---------------------------------------------------------
@@ -65,7 +66,7 @@ def keypad_back():
 
 
 # ---------------------------------------------------------
-# کش جلوگیری از پردازش تکراری پیام‌های غیرکلیکی
+# کش جلوگیری از پردازش تکراری پیام‌های متنی
 # ---------------------------------------------------------
 _SEEN: OrderedDict[str, float] = OrderedDict()
 _SEEN_LOCK = threading.Lock()
@@ -141,8 +142,11 @@ def send_card(chat_id: str, title: str, lines: list[str], keypad=None, note: str
 
 
 # ---------------------------------------------------------
-# استخراج یکپارچه رویداد
+# استخراج تفکیک‌شده: کلیک شیشه‌ای vs پیام متنی
 # ---------------------------------------------------------
+BUTTON_ACTIONS = {"channels", "about", "private", "rubika", "aparat", "back"}
+
+
 def parse_payload(data: dict):
     update = data.get("update") if isinstance(data.get("update"), dict) else {}
     inline = (
@@ -168,73 +172,41 @@ def parse_payload(data: dict):
         if button_id:
             break
 
-    is_inline = bool(inline or button_id)
-    action = (button_id or text).strip()
+    is_button_click = bool(button_id)
     return (
         str(chat_id) if chat_id is not None else None,
         str(msg_id) if msg_id is not None else None,
-        action,
-        is_inline,
+        text,
+        button_id,
+        is_button_click,
     )
 
 
-# ---------------------------------------------------------
-# جدول فرمان‌ها (Command Router)
-# ---------------------------------------------------------
-ALIASES = {
-    "/start": "start",
-    "start": "start",
-    "شروع": "start",
-    "/ping": "ping",
-    "about": "about",
-    "درباره voltrix88": "about",
-    "✦ توضیحات": "about",
-    "ℹ️ توضیحات": "about",
-    "channels": "channels",
-    "کانال‌های رسمی": "channels",
-    "◈ کانال‌ها": "channels",
-    "📢 کانال‌ها": "channels",
-    "private": "private",
-    "ارتباط مستقیم": "private",
-    "◇ ورود به پیوی": "private",
-    "👤 ورود به پیوی": "private",
-    "◇ پیوی": "private",
-    "rubika": "rubika",
-    "کانال روبیکا": "rubika",
-    "◈ کانال روبیکا": "rubika",
-    "💬 کانال روبیکا": "rubika",
-    "◈ روبیکا": "rubika",
-    "aparat": "aparat",
-    "کانال آپارات": "aparat",
-    "▷ کانال آپارات": "aparat",
-    "📺 کانال آپارات": "aparat",
-    "▷ آپارات": "aparat",
-    "back": "back",
-    "بازگشت به منوی اصلی": "back",
-    "منوی اصلی": "back",
-    "⇠ بازگشت به منو": "back",
-    "🔙 برگشت": "back",
-    "⇠ منو": "back",
-}
+def route_event(chat_id: str, text: str, button_id: str | None, is_button_click: bool):
+    if is_button_click and button_id in BUTTON_ACTIONS:
+        action = button_id
+    else:
+        normalized = text.lower()
+        if normalized in ("/start", "start", "شروع"):
+            action = "start"
+        elif normalized == "/ping":
+            action = "ping"
+        else:
+            action = "unknown"
 
-
-def route_action(chat_id: str, raw_action: str):
-    key = ALIASES.get(raw_action.lower(), ALIASES.get(raw_action))
-
-    if key == "ping":
+    if action == "ping":
         call_rubika("sendMessage", {"chat_id": chat_id, "text": "وضعیت سرویس: فعال و در دسترس"})
-    elif key == "start":
+    elif action == "start":
         send_card(
             chat_id,
             "ربات رسمی Voltrix88",
             [
                 "به درگاه رسمی Voltrix88 خوش آمدید.",
-                "از دکمه‌های زیر استفاده کنید یا نام بخش را بفرستید.",
+                "برای مشاهده بخش‌ها از دکمه‌های زیر استفاده کنید.",
             ],
             keypad_main(),
-            "برای ادامه یکی از گزینه‌ها را انتخاب کنید.",
         )
-    elif key == "about":
+    elif action == "about":
         send_card(
             chat_id,
             "درباره Voltrix88",
@@ -246,7 +218,7 @@ def route_action(chat_id: str, raw_action: str):
             keypad_back(),
             "سپاس از همراهی شما.",
         )
-    elif key == "channels":
+    elif action == "channels":
         send_card(
             chat_id,
             "کانال‌های رسمی Voltrix88",
@@ -256,24 +228,20 @@ def route_action(chat_id: str, raw_action: str):
                 "کانال آپارات: aparat.com/voltrix88",
             ],
             keypad_channels(),
-            "لینک مستقیم هر بخش در زیر آمده است.",
         )
-    elif key == "private":
+    elif action == "private":
         send_card(chat_id, "ارتباط مستقیم", ["https://rubika.ir/voltrix88"], keypad_channels())
-    elif key == "rubika":
+    elif action == "rubika":
         send_card(chat_id, "کانال رسمی روبیکا", ["https://rubika.ir/voltrix88official"], keypad_channels())
-    elif key == "aparat":
+    elif action == "aparat":
         send_card(chat_id, "کانال رسمی آپارات", ["https://aparat.com/voltrix88"], keypad_channels())
-    elif key == "back":
+    elif action == "back":
         send_card(chat_id, "منوی اصلی", ["لطفاً بخش موردنظر خود را انتخاب کنید."], keypad_main())
     else:
         send_card(
             chat_id,
-            "پیام ثبت شد",
-            [
-                "دستور واردشده در فهرست فرمان‌های فعال نیست.",
-                "برای مشاهده منو از دکمه‌ها یا دستور /start استفاده کنید.",
-            ],
+            "منوی اصلی",
+            ["برای دسترسی به بخش‌ها از دکمه‌های زیر یا دستور /start استفاده کنید."],
             keypad_main(),
         )
 
@@ -284,14 +252,14 @@ def process_update(data: dict):
     if update.get("type") == "RemovedMessage" and not has_inline:
         return
 
-    chat_id, msg_id, action, is_inline = parse_payload(data)
+    chat_id, msg_id, text, button_id, is_button_click = parse_payload(data)
     if not chat_id:
         return
-    if not is_inline and seen_before(msg_id):
+    if not is_button_click and seen_before(msg_id):
         return
 
-    print(f"Event | inline={is_inline} | action={action!r} | chat={chat_id}")
-    route_action(chat_id, action)
+    print(f"Event | click={is_button_click} | btn={button_id!r} | text={text!r}")
+    route_event(chat_id, text, button_id, is_button_click)
 
 
 # ---------------------------------------------------------

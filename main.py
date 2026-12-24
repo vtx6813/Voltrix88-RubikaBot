@@ -24,9 +24,7 @@ FIXED_CHAT_KEYPAD = {
                 {"id": "channels", "type": "Simple", "button_text": "کانال ها"},
             ]
         }
-    ],
-    "resize_keyboard": True,
-    "on_time_keyboard": False,
+    ]
 }
 
 # ---------------------------------------------------------------------------
@@ -102,7 +100,11 @@ def api_post(method: str, body: dict, retries: int = 1) -> dict | None:
             resp = SESSION.post(url, json=body, timeout=(8, 25))
             resp.raise_for_status()
             data = resp.json()
-            print(f"[API {method}] status={data.get('status')}", flush=True)
+            status = data.get("status") if isinstance(data, dict) else None
+            if status == "OK":
+                print(f"[API {method}] status=OK", flush=True)
+            else:
+                print(f"[API {method}] raw={json.dumps(data, ensure_ascii=False)}", flush=True)
             return data
         except Exception as exc:
             print(f"[API {method}] attempt={attempt}/{retries} err={exc}", flush=True)
@@ -111,25 +113,43 @@ def api_post(method: str, body: dict, retries: int = 1) -> dict | None:
     return None
 
 
+def is_ok(res: dict | None) -> bool:
+    return isinstance(res, dict) and res.get("status") == "OK"
+
+
 def send_view(chat_id: str, view_key: str):
-    payload = {
-        "chat_id": chat_id,
-        "text": TEXT_VIEWS[view_key],
-        "chat_keypad": FIXED_CHAT_KEYPAD,
-        "chat_keypad_type": "New",
-    }
-    res = api_post("sendMessage", payload, retries=1)
-    if isinstance(res, dict) and res.get("status") != "OK":
-        print("[WARN] Retrying sendMessage without chat_keypad_type", flush=True)
-        api_post(
-            "sendMessage",
-            {
-                "chat_id": chat_id,
-                "text": TEXT_VIEWS[view_key],
-                "chat_keypad": FIXED_CHAT_KEYPAD,
-            },
-            retries=1,
-        )
+    text = TEXT_VIEWS[view_key]
+
+    # 1) تلاش با chat_keypad و chat_keypad_type="New"
+    res = api_post(
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": text,
+            "chat_keypad": FIXED_CHAT_KEYPAD,
+            "chat_keypad_type": "New",
+        },
+        retries=1,
+    )
+    if is_ok(res):
+        return
+
+    # 2) تلاش با chat_keypad بدون chat_keypad_type
+    res = api_post(
+        "sendMessage",
+        {
+            "chat_id": chat_id,
+            "text": text,
+            "chat_keypad": FIXED_CHAT_KEYPAD,
+        },
+        retries=1,
+    )
+    if is_ok(res):
+        return
+
+    # 3) fallback قطعی: ارسال متن ساده تا /start بی‌جواب نماند
+    print("[WARN] Keypad rejected by Rubika; sending plain text fallback", flush=True)
+    api_post("sendMessage", {"chat_id": chat_id, "text": text}, retries=1)
 
 
 def is_duplicate_message(msg_id: str | None) -> bool:

@@ -14,14 +14,14 @@ WEBHOOK_URL = "https://voltrix88-rubikabot-1.onrender.com/webhook"
 API_URL = f"https://botapi.rubika.ir/v3/{TOKEN}/" if TOKEN else ""
 
 # ---------------------------------------------------------
-# فقط دکمه‌های شیشه‌ای زیر پیام (Inline Keypad)
+# دکمه‌های شیشه‌ای زیر پیام (Inline Keypad)
 # ---------------------------------------------------------
 MAIN_INLINE_KEYPAD = {
     "rows": [
         {
             "buttons": [
-                {"id": "channels", "type": "Simple", "button_text": "◈ کانال‌ها"},
-                {"id": "about", "type": "Simple", "button_text": "✦ توضیحات"},
+                {"id": "channels", "type": "Simple", "button_text": "کانال‌های رسمی"},
+                {"id": "about", "type": "Simple", "button_text": "درباره Voltrix88"},
             ]
         }
     ]
@@ -31,7 +31,7 @@ BACK_INLINE_KEYPAD = {
     "rows": [
         {
             "buttons": [
-                {"id": "back", "type": "Simple", "button_text": "⇠ بازگشت به منو"}
+                {"id": "back", "type": "Simple", "button_text": "بازگشت به منوی اصلی"}
             ]
         }
     ]
@@ -41,14 +41,14 @@ CHANNEL_INLINE_KEYPAD = {
     "rows": [
         {
             "buttons": [
-                {"id": "private", "type": "Simple", "button_text": "◇ پیوی"},
-                {"id": "rubika", "type": "Simple", "button_text": "◈ روبیکا"},
+                {"id": "private", "type": "Simple", "button_text": "ارتباط مستقیم"},
+                {"id": "rubika", "type": "Simple", "button_text": "کانال روبیکا"},
             ]
         },
         {
             "buttons": [
-                {"id": "aparat", "type": "Simple", "button_text": "▷ آپارات"},
-                {"id": "back", "type": "Simple", "button_text": "⇠ منو"},
+                {"id": "aparat", "type": "Simple", "button_text": "کانال آپارات"},
+                {"id": "back", "type": "Simple", "button_text": "منوی اصلی"},
             ]
         },
     ]
@@ -56,23 +56,13 @@ CHANNEL_INLINE_KEYPAD = {
 
 
 # ---------------------------------------------------------
-# قالب شیشه‌ای (Glass Card) برای پیام‌ها
+# قالب متنی رسمی و مینیمال
 # ---------------------------------------------------------
-def glass_card(badge: str, title: str, lines: list[str], footer: str = "") -> str:
-    formatted_lines = []
-    for line in lines:
-        if line == "---":
-            formatted_lines.append("│ · · · · · · · · · · · · · · · │")
-        else:
-            formatted_lines.append(f"│ {line}")
-
-    body = "\n".join(formatted_lines)
-    top = f"╭ {badge}  {title}\n├───────────────────────────────"
-    bottom = "╰───────────────────────────────"
-    if footer:
-        bottom = f"├───────────────────────────────\n╰ ✧ {footer}"
-
-    return f"{top}\n{body}\n{bottom}"
+def format_message(title: str, lines: list[str], note: str = "") -> str:
+    parts = [title, "────────────────────", *lines]
+    if note:
+        parts.extend(["────────────────────", note])
+    return "\n".join(parts)
 
 
 # ---------------------------------------------------------
@@ -227,7 +217,6 @@ def handle_update(data: dict):
     if not chat_id:
         return
 
-    # فقط پیام‌های متنی عادی deduplicate می‌شوند؛ کلیک دکمه‌ها رد نمی‌شوند
     if not button_id and is_duplicate_message(message_id):
         print("Duplicate message ignored:", message_id)
         return
@@ -235,90 +224,74 @@ def handle_update(data: dict):
     action = button_id or text
 
     if action in ["/start", "شروع"]:
-        msg = glass_card(
-            badge="◈",
-            title="Voltrix88 Glass Hub",
-            lines=[
-                "به ربات رسمی Voltrix88 خوش آمدید!",
-                "دسترسی سریع به کانال‌ها و اطلاعات استریم",
-                "---",
-                "برای شروع یکی از دکمه‌های زیر را بزنید.",
+        msg = format_message(
+            "ربات رسمی Voltrix88",
+            [
+                "به درگاه رسمی Voltrix88 خوش آمدید.",
+                "از طریق دکمه‌های زیر می‌توانید به کانال‌ها و اطلاعات برنامه دسترسی داشته باشید.",
             ],
-            footer="نسخه شیشه‌ای • آماده خدمت",
+            "برای ادامه یکی از گزینه‌ها را انتخاب کنید.",
         )
         send_message(chat_id, msg, inline_keypad=MAIN_INLINE_KEYPAD)
 
-    elif action in ["about", "✦ توضیحات", "ℹ️ توضیحات"]:
-        msg = glass_card(
-            badge="✦",
-            title="درباره Voltrix88",
-            lines=[
-                "استریمر و آپاراتر محتوای سرگرم‌کننده",
-                "---",
-                "⏰ انتشار ویدیوها: جمعه‌های تابستان، ساعت ۱۰ شب",
-                "⏰ شروع استریم‌ها: متغیر",
-                "---",
-                "از همراهی شما ممنونیم ❤️",
+    elif action in ["about", "درباره Voltrix88", "✦ توضیحات", "ℹ️ توضیحات"]:
+        msg = format_message(
+            "درباره Voltrix88",
+            [
+                "Voltrix88 تولیدکننده محتوای سرگرم‌کننده، استریمر و آپاراتر است.",
+                "زمان انتشار ویدیوها: جمعه‌های تابستان، ساعت ۲۲:۰۰",
+                "زمان پخش استریم‌ها: متغیر و اعلام‌شده در کانال‌ها",
             ],
-            footer="اطلاعات رسمی",
+            "سپاس از همراهی شما.",
         )
         send_message(chat_id, msg, inline_keypad=BACK_INLINE_KEYPAD)
 
-    elif action in ["channels", "◈ کانال‌ها", "📢 کانال‌ها"]:
-        msg = glass_card(
-            badge="◈",
-            title="کانال‌های رسمی",
-            lines=[
-                "◇ پیوی: @voltrix88",
-                "◈ روبیکا: @voltrix88official",
-                "▷ آپارات: aparat.com/voltrix88",
+    elif action in ["channels", "کانال‌های رسمی", "◈ کانال‌ها", "📢 کانال‌ها"]:
+        msg = format_message(
+            "کانال‌های رسمی Voltrix88",
+            [
+                "ارتباط مستقیم: @voltrix88",
+                "کانال روبیکا: @voltrix88official",
+                "کانال آپارات: aparat.com/voltrix88",
             ],
-            footer="دکمه‌های شیشه‌ای زیر را بزنید",
+            "برای دسترسی سریع از دکمه‌های زیر استفاده کنید.",
         )
         send_message(chat_id, msg, inline_keypad=CHANNEL_INLINE_KEYPAD)
 
-    elif action in ["private", "◇ ورود به پیوی", "👤 ورود به پیوی", "◇ پیوی"]:
-        msg = glass_card(
-            badge="◇",
-            title="ارتباط مستقیم",
-            lines=["https://rubika.ir/voltrix88"],
-            footer="پیوی رسمی",
+    elif action in ["private", "ارتباط مستقیم", "◇ ورود به پیوی", "👤 ورود به پیوی", "◇ پیوی"]:
+        msg = format_message(
+            "ارتباط مستقیم",
+            ["https://rubika.ir/voltrix88"],
         )
         send_message(chat_id, msg, inline_keypad=CHANNEL_INLINE_KEYPAD)
 
-    elif action in ["rubika", "◈ کانال روبیکا", "💬 کانال روبیکا", "◈ روبیکا"]:
-        msg = glass_card(
-            badge="◈",
-            title="کانال روبیکا",
-            lines=["https://rubika.ir/voltrix88official"],
-            footer="آخرین اخبار و اطلاع‌رسانی",
+    elif action in ["rubika", "کانال روبیکا", "◈ کانال روبیکا", "💬 کانال روبیکا", "◈ روبیکا"]:
+        msg = format_message(
+            "کانال رسمی روبیکا",
+            ["https://rubika.ir/voltrix88official"],
         )
         send_message(chat_id, msg, inline_keypad=CHANNEL_INLINE_KEYPAD)
 
-    elif action in ["aparat", "▷ کانال آپارات", "📺 کانال آپارات", "▷ آپارات"]:
-        msg = glass_card(
-            badge="▷",
-            title="کانال آپارات",
-            lines=["https://aparat.com/voltrix88"],
-            footer="ویدیوها و هایلایت‌ها",
+    elif action in ["aparat", "کانال آپارات", "▷ کانال آپارات", "📺 کانال آپارات", "▷ آپارات"]:
+        msg = format_message(
+            "کانال رسمی آپارات",
+            ["https://aparat.com/voltrix88"],
         )
         send_message(chat_id, msg, inline_keypad=CHANNEL_INLINE_KEYPAD)
 
-    elif action in ["back", "⇠ بازگشت به منو", "🔙 برگشت", "⇠ منو"]:
-        msg = glass_card(
-            badge="⌂",
-            title="منوی اصلی",
-            lines=["یکی از بخش‌های زیر را انتخاب کنید."],
+    elif action in ["back", "بازگشت به منوی اصلی", "منوی اصلی", "⇠ بازگشت به منو", "🔙 برگشت", "⇠ منو"]:
+        msg = format_message(
+            "منوی اصلی",
+            ["لطفاً بخش موردنظر خود را انتخاب کنید."],
         )
         send_message(chat_id, msg, inline_keypad=MAIN_INLINE_KEYPAD)
 
     else:
-        msg = glass_card(
-            badge="◎",
-            title="دستور ناشناخته",
-            lines=[
-                "پیام شما دریافت شد، اما دستور معادلی پیدا نشد.",
-                "برای بازگشت به منو از دکمه‌ها یا /start استفاده کنید.",
+        msg = format_message(
+            "پیام ثبت شد",
+            [
+                "دستور واردشده در فهرست فرمان‌های فعال نیست.",
+                "برای مشاهده منو از دکمه‌ها یا دستور /start استفاده کنید.",
             ],
         )
         send_message(chat_id, msg, inline_keypad=MAIN_INLINE_KEYPAD)

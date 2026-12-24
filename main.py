@@ -65,7 +65,7 @@ def rubika_request(method, data):
     response = requests.post(
         API_URL + method,
         json=data,
-        timeout=20
+        timeout=60
     )
     response.raise_for_status()
     result = response.json()

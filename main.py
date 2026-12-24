@@ -134,9 +134,8 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
                 )
                 response.raise_for_status()
                 result = response.json()
-                status = result.get("status") if isinstance(result, dict) else None
                 if method == "sendMessage":
-                    print("sendMessage status:", status)
+                    print("sendMessage result:", result)
                 else:
                     print(f"Rubika ({method}):", result)
                 return result
@@ -152,11 +151,7 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
 
 
 def send_message(chat_id: str, text: str, inline_keypad=None):
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "chat_keypad_type": "Remove",
-    }
+    payload = {"chat_id": chat_id, "text": text}
     if inline_keypad:
         payload["inline_keypad"] = inline_keypad
     return rubika_request("sendMessage", payload, allow_retry=False)

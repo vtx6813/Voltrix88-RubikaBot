@@ -27,9 +27,6 @@ FIXED_CHAT_KEYPAD = {
     ]
 }
 
-# ---------------------------------------------------------------------------
-# متن پیام‌ها و لینک‌های مستقیم
-# ---------------------------------------------------------------------------
 TEXT_VIEWS = {
     "menu": (
         "ربات رسمی Voltrix88\n"
@@ -78,9 +75,6 @@ ACTION_MAP = {
     "/ping": "ping",
 }
 
-# ---------------------------------------------------------------------------
-# کلاینت API و صف پردازش
-# ---------------------------------------------------------------------------
 SESSION = requests.Session()
 EVENT_QUEUE: queue.Queue[dict] = queue.Queue(maxsize=2000)
 RECENT_MSG_IDS: dict[str, float] = {}
@@ -120,7 +114,6 @@ def is_ok(res: dict | None) -> bool:
 def send_view(chat_id: str, view_key: str):
     text = TEXT_VIEWS[view_key]
 
-    # 1) تلاش با chat_keypad و chat_keypad_type="New"
     res = api_post(
         "sendMessage",
         {
@@ -134,7 +127,6 @@ def send_view(chat_id: str, view_key: str):
     if is_ok(res):
         return
 
-    # 2) تلاش با chat_keypad بدون chat_keypad_type
     res = api_post(
         "sendMessage",
         {
@@ -147,7 +139,6 @@ def send_view(chat_id: str, view_key: str):
     if is_ok(res):
         return
 
-    # 3) fallback قطعی: ارسال متن ساده تا /start بی‌جواب نماند
     print("[WARN] Keypad rejected by Rubika; sending plain text fallback", flush=True)
     api_post("sendMessage", {"chat_id": chat_id, "text": text}, retries=1)
 
@@ -274,9 +265,6 @@ def maybe_register_webhook():
 threading.Thread(target=maybe_register_webhook, daemon=True).start()
 
 
-# ---------------------------------------------------------------------------
-# Routes
-# ---------------------------------------------------------------------------
 @app.route("/", methods=["GET", "HEAD"])
 def root():
     if request.method == "HEAD":

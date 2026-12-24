@@ -168,7 +168,12 @@ def register_webhook_once():
             allow_retry=True,
         )
         print("Webhook registration result:", result)
-        if isinstance(result, dict) and result.get("status") == "OK":
+        data_status = (
+            (result.get("data") or {}).get("status")
+            if isinstance(result, dict)
+            else None
+        )
+        if isinstance(result, dict) and result.get("status") == "OK" and data_status == "Done":
             _webhook_registered = True
 
 
@@ -300,13 +305,18 @@ def handle_update(data: dict):
 # ---------------------------------------------------------
 # Routes
 # ---------------------------------------------------------
-@app.route("/", methods=["GET"])
+@app.route("/", methods=["GET", "HEAD"])
 def home():
+    if request.method == "HEAD":
+        return "", 200
     return "Voltrix88 Rubika Bot is running!"
 
 
-@app.route("/webhook", methods=["POST"])
+@app.route("/webhook", methods=["POST", "HEAD"])
 def webhook():
+    if request.method == "HEAD":
+        return "", 200
+
     data = request.get_json(silent=True) or {}
     print("Update received:", data)
     threading.Thread(target=handle_update, args=(data,), daemon=True).start()
@@ -315,6 +325,8 @@ def webhook():
 
 @app.before_request
 def ensure_webhook():
+    if request.method == "HEAD":
+        return
     if not _webhook_registered and TOKEN:
         register_webhook_once()
 

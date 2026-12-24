@@ -134,7 +134,10 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
                 )
                 response.raise_for_status()
                 result = response.json()
-                if method != "sendMessage":
+                status = result.get("status") if isinstance(result, dict) else None
+                if method == "sendMessage":
+                    print("sendMessage status:", status)
+                else:
                     print(f"Rubika ({method}):", result)
                 return result
             except requests.exceptions.RequestException as e:
@@ -149,7 +152,11 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
 
 
 def send_message(chat_id: str, text: str, inline_keypad=None):
-    payload = {"chat_id": chat_id, "text": text}
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "chat_keypad_type": "Remove",
+    }
     if inline_keypad:
         payload["inline_keypad"] = inline_keypad
     return rubika_request("sendMessage", payload, allow_retry=False)
@@ -194,7 +201,7 @@ def schedule_webhook_registration():
 
 
 # ---------------------------------------------------------
-# استخراج پیام و کلیک دکمه شیشه‌ای (شامل inline_message)
+# استخراج پیام و کلیک دکمه شیشه‌ای
 # ---------------------------------------------------------
 BUTTON_KEYS = {"button_id", "callback_data", "callback_id", "action_id"}
 

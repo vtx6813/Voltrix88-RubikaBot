@@ -62,15 +62,24 @@ CHANNEL_MENU = {
 }
 
 def rubika_request(method, data):
-    response = requests.post(
-        API_URL + method,
-        json=data,
-        timeout=60
-    )
-    response.raise_for_status()
-    result = response.json()
-    print("Rubika:", result)
-    return result
+    try:
+        response = requests.post(
+            API_URL + method,
+            json=data,
+            timeout=(10, 30)
+        )
+        response.raise_for_status()
+        result = response.json()
+        print("Rubika:", result)
+        return result
+
+    except requests.exceptions.RequestException as e:
+        print("Rubika API Error:", str(e))
+        return None
+
+    except ValueError as e:
+        print("Rubika JSON Error:", str(e))
+        return None
 
 def send_message(chat_id, text, keypad=None):
     data = {

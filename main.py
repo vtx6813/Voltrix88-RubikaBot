@@ -112,6 +112,7 @@ def build_session() -> requests.Session:
 
 
 http_session = build_session()
+rubika_semaphore = threading.Semaphore(3)
 _webhook_registered = False
 _webhook_started = False
 _webhook_lock = threading.Lock()
@@ -123,27 +124,28 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
         return None
 
     attempts = 3 if allow_retry else 1
-    for attempt in range(1, attempts + 1):
-        try:
-            response = http_session.post(
-                API_URL + method,
-                json=data,
-                timeout=(10, 30),
-            )
-            response.raise_for_status()
-            result = response.json()
-            if method != "sendMessage":
-                print(f"Rubika ({method}):", result)
-            return result
-        except requests.exceptions.RequestException as e:
-            print(f"Rubika API Error [{method}] ({attempt}/{attempts}):", str(e))
-            if attempt < attempts:
-                time.sleep(1.5 * attempt)
-            else:
+    with rubika_semaphore:
+        for attempt in range(1, attempts + 1):
+            try:
+                response = http_session.post(
+                    API_URL + method,
+                    json=data,
+                    timeout=(10, 30),
+                )
+                response.raise_for_status()
+                result = response.json()
+                if method != "sendMessage":
+                    print(f"Rubika ({method}):", result)
+                return result
+            except requests.exceptions.RequestException as e:
+                print(f"Rubika API Error [{method}] ({attempt}/{attempts}):", str(e))
+                if attempt < attempts:
+                    time.sleep(1.5 * attempt)
+                else:
+                    return None
+            except ValueError as e:
+                print(f"Rubika JSON Error [{method}]:", str(e))
                 return None
-        except ValueError as e:
-            print(f"Rubika JSON Error [{method}]:", str(e))
-            return None
 
 
 def send_message(chat_id: str, text: str, inline_keypad=None):
@@ -216,7 +218,7 @@ def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None]:
         message = data["inline_message"]
 
     message_id = message.get("message_id")
-    text = (message.get("text") or "").strip()
+    text = (message.get("text") or update.get("text") or "").strip()
 
     return (
         str(chat_id) if chat_id is not None else None,
@@ -237,9 +239,11 @@ def handle_update(data: dict):
     if not button_id and is_duplicate_message(message_id):
         return
 
-    action = button_id or text
+    action = (button_id or text or "").strip()
+    normalized = action.lower()
+    print("Parsed action:", repr(action), "| button_id:", repr(button_id), "| text:", repr(text))
 
-    if action in ["/start", "شروع"]:
+    if normalized in ["/start", "start", "شروع"]:
         msg = format_message(
             "ربات رسمی Voltrix88",
             [
@@ -302,7 +306,7 @@ def handle_update(data: dict):
         )
         send_message(chat_id, msg, inline_keypad=MAIN_INLINE_KEYPAD)
 
-    elif action == "/ping":
+    elif normalized == "/ping":
         send_message(chat_id, "وضعیت سرویس: فعال و در دسترس")
 
     else:
@@ -332,12 +336,15 @@ def webhook():
         return "", 200
 
     data = request.get_json(silent=True) or {}
+    update = data.get("update") or {}
+    if update.get("type") == "RemovedMessage":
+        return jsonify({"ok": True})
+
     print("Update received:", data)
     threading.Thread(target=handle_update, args=(data,), daemon=True).start()
     return jsonify({"ok": True})
 
 
-# اجرا در زمان بارگذاری ماژول توسط Gunicorn (در صورت فعال بودن RUN_WEBHOOK_REGISTER=1)
 schedule_webhook_registration()
 
 if __name__ == "__main__":

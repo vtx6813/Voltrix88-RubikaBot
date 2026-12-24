@@ -56,7 +56,7 @@ CHANNEL_INLINE_KEYPAD = {
 
 
 # ---------------------------------------------------------
-# قالب متنی رسمی و مینیمال
+# قالب متنی رسمی و تمیز
 # ---------------------------------------------------------
 def format_message(title: str, lines: list[str], note: str = "") -> str:
     parts = [title, "────────────────────", *lines]
@@ -66,7 +66,7 @@ def format_message(title: str, lines: list[str], note: str = "") -> str:
 
 
 # ---------------------------------------------------------
-# کش جلوگیری از پردازش تکراری پیام‌های متنی (Deduplication)
+# کش جلوگیری از پردازش تکراری پیام‌های متنی
 # ---------------------------------------------------------
 SEEN_MAX = 2000
 SEEN_TTL_SECONDS = 300
@@ -113,6 +113,7 @@ def build_session() -> requests.Session:
 
 http_session = build_session()
 _webhook_registered = False
+_webhook_started = False
 _webhook_lock = threading.Lock()
 
 
@@ -131,16 +132,17 @@ def rubika_request(method: str, data: dict, allow_retry: bool = False):
             )
             response.raise_for_status()
             result = response.json()
-            print("Rubika:", result)
+            if method != "sendMessage":
+                print(f"Rubika ({method}):", result)
             return result
         except requests.exceptions.RequestException as e:
-            print(f"Rubika API Error (attempt {attempt}/{attempts}):", str(e))
+            print(f"Rubika API Error [{method}] ({attempt}/{attempts}):", str(e))
             if attempt < attempts:
                 time.sleep(1.5 * attempt)
             else:
                 return None
         except ValueError as e:
-            print("Rubika JSON Error:", str(e))
+            print(f"Rubika JSON Error [{method}]:", str(e))
             return None
 
 
@@ -151,12 +153,11 @@ def send_message(chat_id: str, text: str, inline_keypad=None):
     return rubika_request("sendMessage", payload, allow_retry=False)
 
 
-def register_webhook_once():
+def register_webhook_if_requested():
     global _webhook_registered
     if not TOKEN:
-        print("RUBIKA_TOKEN is not configured!")
         return
-    if os.environ.get("SKIP_WEBHOOK_REGISTER") == "1":
+    if os.environ.get("RUN_WEBHOOK_REGISTER") != "1":
         return
 
     with _webhook_lock:
@@ -167,7 +168,6 @@ def register_webhook_once():
             {"url": WEBHOOK_URL, "type": "ReceiveUpdate"},
             allow_retry=True,
         )
-        print("Webhook registration result:", result)
         data_status = (
             (result.get("data") or {}).get("status")
             if isinstance(result, dict)
@@ -175,10 +175,24 @@ def register_webhook_once():
         )
         if isinstance(result, dict) and result.get("status") == "OK" and data_status == "Done":
             _webhook_registered = True
+            print("Webhook registered successfully.")
+        else:
+            print("Webhook registration skipped/rejected:", result)
+
+
+def schedule_webhook_registration():
+    global _webhook_started
+    if not TOKEN or os.environ.get("RUN_WEBHOOK_REGISTER") != "1":
+        return
+    with _webhook_lock:
+        if _webhook_started or _webhook_registered:
+            return
+        _webhook_started = True
+    threading.Thread(target=register_webhook_if_requested, daemon=True).start()
 
 
 # ---------------------------------------------------------
-# استخراج امن اطلاعات پیام و کلیک دکمه شیشه‌ای
+# استخراج پیام و کلیک دکمه شیشه‌ای
 # ---------------------------------------------------------
 def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None]:
     update = data.get("update") or {}
@@ -186,22 +200,20 @@ def extract_event(data: dict) -> tuple[str | None, str | None, str, str | None]:
     message = update.get("new_message") or {}
     button_id = None
 
-    aux_data = message.get("aux_data") or {}
-    if isinstance(aux_data, dict):
-        button_id = aux_data.get("button_id")
+    for container in (message, data.get("inline_message") or {}, update):
+        if not isinstance(container, dict):
+            continue
+        if not chat_id and container.get("chat_id"):
+            chat_id = container.get("chat_id")
+        if not button_id and container.get("button_id"):
+            button_id = container.get("button_id")
+        for aux_key in ("aux_data", "aux"):
+            aux = container.get(aux_key)
+            if isinstance(aux, dict) and aux.get("button_id"):
+                button_id = aux.get("button_id")
 
-    inline = data.get("inline_message")
-    if isinstance(inline, dict):
-        chat_id = inline.get("chat_id") or chat_id
-        button_id = inline.get("button_id") or button_id
-        inline_aux = inline.get("aux_data") or {}
-        if isinstance(inline_aux, dict):
-            button_id = inline_aux.get("button_id") or button_id
-        if not message:
-            message = inline
-
-    if not button_id and isinstance(update.get("button_id"), str):
-        button_id = update.get("button_id")
+    if not message and isinstance(data.get("inline_message"), dict):
+        message = data["inline_message"]
 
     message_id = message.get("message_id")
     text = (message.get("text") or "").strip()
@@ -223,7 +235,6 @@ def handle_update(data: dict):
         return
 
     if not button_id and is_duplicate_message(message_id):
-        print("Duplicate message ignored:", message_id)
         return
 
     action = button_id or text
@@ -291,6 +302,9 @@ def handle_update(data: dict):
         )
         send_message(chat_id, msg, inline_keypad=MAIN_INLINE_KEYPAD)
 
+    elif action == "/ping":
+        send_message(chat_id, "وضعیت سرویس: فعال و در دسترس")
+
     else:
         msg = format_message(
             "پیام ثبت شد",
@@ -323,16 +337,11 @@ def webhook():
     return jsonify({"ok": True})
 
 
-@app.before_request
-def ensure_webhook():
-    if request.method == "HEAD":
-        return
-    if not _webhook_registered and TOKEN:
-        register_webhook_once()
-
+# اجرا در زمان بارگذاری ماژول توسط Gunicorn (در صورت فعال بودن RUN_WEBHOOK_REGISTER=1)
+schedule_webhook_registration()
 
 if __name__ == "__main__":
-    register_webhook_once()
+    register_webhook_if_requested()
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 10000)),
